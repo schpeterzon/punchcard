@@ -32,7 +32,7 @@ On the desktop you get the whole card. Make it taller than it is wide and it tur
 
 ```sh
 kpackagetool6 --type Plasma/Applet --remove io.github.schpeterzon.punchcard
-rm -r "${XDG_CACHE_HOME:-$HOME/.cache}/punchcard"
+rm -r ~/.cache/punchcard
 ```
 
 ## Settings
@@ -69,9 +69,14 @@ The rules follow T3 Code's own Wrapped card:
 - Two prompts in one thread within two seconds are one that was sent twice.
 - A day starts at 6 AM, so a late night belongs to the evening before.
 - A week with fewer than eight prompts gets no bar. In your first two weeks there is one bar per day instead.
-- A model that isn't in T3 Code's own list has no name on the card, because such a name can be private. Its prompts still count.
+- Your main model is the one you used most on the most days.
+- A model that isn't in T3 Code's own list has no name on the card, because such a name can be private. Its prompts still count. Grok Build, Kiro and Muse Code have no public list, so their models go by the name of the tool.
 
-Two things differ, because Punchcard shows how things are now and Wrapped looks back at a whole year. The bars are always the last twelve weeks, where Wrapped changes to months. "Agents at once" is the highest number in the last 30 days.
+Three things differ, because Punchcard shows how things are now and Wrapped looks back at a whole year:
+
+- The bars are the last twelve weeks, where Wrapped changes to months after a while.
+- "Agents at once" is the highest number in the last 30 days, and "this week" means the last seven days.
+- Punchcard shows what it has from your first prompt on. Wrapped waits for 20 prompts, for five days and two models before it names a main model, and for three full bars before it draws any.
 
 ## Your own logos
 

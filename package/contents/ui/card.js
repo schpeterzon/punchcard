@@ -36,7 +36,7 @@ function draw(r, title, met, tall, light) {
   // main model and the shares per week or day
   const C = tall ? { x: pad, y: pad + head, w: W - pad * 2, h: 600 } : { x: pad, y: pad + head, w: 790, h: H - pad * 2 - head }
   tile(C, '#191D29')
-  const w = C.w - l * 2, E = r.main?.name ?? 'Unlisted', fam = r.main?.family ?? 'other', M0 = r.logos[fam], k = fit(E, tall ? 150 : 148, 700, -.05, w), off = z => M0 ? z * .92 : 0
+  const w = C.w - l * 2, E = r.main?.name ?? 'Unlisted', fam = ORDER.includes(r.main?.family) ? r.main.family : 'other', M0 = r.logos[fam], k = fit(E, tall ? 150 : 148, 700, -.05, w), off = z => M0 ? z * .92 : 0
   const j = Math.min(k, Math.floor(k * w / (wid(E, k, 700, -.05) + off(k)))), M = met(E, j, 700), N = C.y + l + 60 + M.ascent, P = Math.max(M.descent, j * .13)
   label(C.x + l, C.y + l + 24, 'My main model', 30, 600, see('#F4EFE6', .72), w)
   if (M0) logo(M0, C.x + l, N - j * .745, j * .76, COLOR[fam])
@@ -84,11 +84,11 @@ function draw(r, title, met, tall, light) {
   if (r.thisWeek) text(red.x + red.w - l, ry, `+${thousands(r.thisWeek)} this week`, tall ? 26 : 23, 600, see('#FFF6EC', .88), 0, 1)
   stat({ x: z.x + U + GAP, y: row(2), w: U, h: V }, '#CFF3E1', thousands(r.longest), words(r.longest, 'prompt', ' in one thread'), '#04261C', see('#04261C', .76))
 
-  // active days, one square per day, darker for busier days
+  // active days up to this week, one square per day, darker for busier days
   const J = { x: z.x, y: row(3), w: z.w, h: V }; tile(J, '#FFF3E2')
   const count = String(r.days.length), about = words(r.days.length, 'active day'), days = side(J, count, about, '#191412', see('#191412', .74), z.w * .26)
   const monday = d => d - (d + 3) % 7, sorted = r.days.map(d => d[1]).sort((a, b) => a - b), on = new Map(r.days)
-  let first = monday(r.days[0][0]), cols = (monday(r.days[r.days.length - 1][0]) - first) / 7 + 1
+  let first = monday(r.days[0][0]), cols = (monday(r.date) - first) / 7 + 1
   if (cols > 18) { first += (cols - 18) * 7; cols = 18 }
   const o = Math.max(wid(count, days.s, 700, -.05), wid(about, days.size, 600, -.025)), s0 = J.x + l + o + 40
   const c = Math.min((J.x + J.w - l - s0) / 18, (V - 52) / 7), dx = J.x + J.w - l - c * 18, dy = J.y + (V - c * 7) / 2

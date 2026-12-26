@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 import { makeHistory, rich } from './sample.mjs'
 
 process.env.TZ = 'Europe/Berlin'
-const { report } = await import('../package/contents/code/report.mjs')
+const { parse, report } = await import('../package/contents/code/report.mjs')
 const code = `${import.meta.dirname}/../package/contents/code`, MINUTE = 6e4, HOUR = 60 * MINUTE, DAY = 24 * HOUR
 const root = mkdtempSync(`${tmpdir()}/punchcard-`)
 after(() => rmSync(root, { recursive: true }))
@@ -16,15 +16,15 @@ const at = text => Date.parse(text)
 
 // a history as history.mjs prints it
 const history = (now, prompts, turns = []) => ({
-  at: new Date(now).toISOString(), turns, prompts: prompts.map(([thread, at, model = 'Opus 5.5']) => [thread, at, model === 'Opus 5.5' ? 'claude' : 'codex', model]),
+  at: now, turns, prompts: prompts.map(([thread, at, model = 'Opus 5.5']) => [thread, at, model === 'Opus 5.5' ? 'claude' : 'codex', model]),
 })
 
-// an ssh that knows the computers in ./ssh and starts the command there, in the shell of its user
+// an ssh that knows the computers in ./ssh and starts the command there, in the shell of its user, or gives the answer that is kept there
 const bin = folder('bin')
 writeFileSync(`${bin}/ssh`, `#!/bin/sh
 while [ "$1" = -o ]; do shift 2; done
 [ -d "${root}/ssh/$1" ] || { echo "ssh: connect to host $1: No route to host" >&2; exit 255; }
-cd "${root}/ssh/$1" && HOME="$PWD" exec "$LOGIN_SHELL" -c "$2"
+cd "${root}/ssh/$1" && if [ -f answer ]; then exec cat answer; fi; HOME="$PWD" exec "$LOGIN_SHELL" -c "$2"
 `)
 chmodSync(`${bin}/ssh`, 0o755)
 let shell = 'sh'
@@ -32,6 +32,22 @@ const count = (home, ...hosts) => {
   const env = { HOME: home, TZ: process.env.TZ, PATH: `${bin}:${process.env.PATH}`, LOGIN_SHELL: shell }
   const { status, stdout, stderr } = spawnSync('sh', [`${code}/node.sh`, `${code}/count.mjs`, ...hosts], { env, encoding: 'utf8' })
   return { status, stderr: stderr.trim(), stdout, numbers: status === 0 ? JSON.parse(stdout) : null }
+}
+
+// draws a card and looks for anything that is not a number, a colour or inside the sheet
+const card = new Function(`${readFileSync(`${code}/../ui/card.js`, 'utf8').replace('.pragma library', '')}; return { draw, HEAT }`)()
+const met = (text, size) => ({ width: text.length * size * .56, left: size * .05, ascent: size * .73, descent: /[gjpqy,]/.test(text) ? size * .2 : 0 })
+const draw = (numbers, where, tall = false, title = 'My coding agents', logos = {}) => {
+  const drawn = card.draw({ ...numbers, logos }, title, met, tall), { rects, texts, marks, x, y, w, h } = drawn, width = t => met(t.s, t.size).width + t.track * t.s.length
+  const inside = (left, top, right, bottom, what) => assert.ok(left >= x - 1 && top >= y - 1 && right <= x + w + 1 && bottom <= y + h + 1, `${where}: ${what} at ${[left, top, right, bottom]}`)
+  for (const r of rects) inside(r.x, r.y, r.x + r.w, r.y + r.h, 'box')
+  for (const t of texts) inside(t.x - width(t) * t.anchor, t.y - t.size * .73, t.x - width(t) * t.anchor + width(t), t.y, t.s)
+  for (const m of marks) inside(m.x, m.y, m.x + m.m.w * m.scale, m.y + m.m.h * m.scale, 'logo')
+  for (const { fill } of [...rects, ...texts, ...marks]) assert.match(String(fill), /^#([0-9a-f]{6}|[0-9a-f]{8})$/i, where)
+  assert.ok(!texts.some(t => /undefined|NaN|null/.test(t.s)), where)
+  const [updated, head] = texts
+  assert.ok(head.s === title && head.x + width(head) < updated.x - width(updated), `${where}: the title runs into the time`)
+  return drawn
 }
 
 test('only what a person typed counts as a prompt', () => {
@@ -90,12 +106,19 @@ test('a thread that is on two computers counts once', () => {
   const now = at('2026-07-10T12:00Z'), shared = [['a', now - DAY], ['a', now - HOUR]], turns = [['a', now - HOUR, now - MINUTE]]
   const r = report([history(now, shared, turns), history(now, [...shared, ['b', now - MINUTE]], turns)], [], now)
   assert.deepEqual([r.prompts, r.longest, r.peak], [3, 2, 1])
+  // one of them may not know the model
+  const copies = [history(now, [['a', now - HOUR, null]]), history(now, [['a', now - HOUR]])]
+  for (const both of [copies, copies.toReversed()]) assert.equal(report(both, [], now).main.name, 'Opus 5.5')
 })
 
 test('agents at once', () => {
   const now = at('2026-07-10T12:00Z'), turns = [['a', now - 5 * HOUR, now - 3 * HOUR], ['b', now - 4 * HOUR, now - 2 * HOUR], ['c', now - 2 * HOUR, now - HOUR]]
-  const r = report([history(now, [['a', now - 5 * HOUR]], turns)], [], now)
+  const count = turns => report([history(now, [['a', now - 5 * HOUR]], turns)], [], now), r = count(turns)
   assert.deepEqual([r.peak, r.peaks.length, r.peaks.at(-1), r.working], [2, 30, 2, 0])
+  // also on the days between start and end
+  assert.deepEqual(count([['a', now - 50 * HOUR, now - 3 * HOUR]]).peaks.slice(-4), [0, 1, 1, 1])
+  assert.deepEqual(count([['a', now - 40 * DAY, now - 3 * HOUR]]).peaks, Array(30).fill(1))
+  assert.equal(count([['a', now - HOUR, now - MINUTE], ['a', now - HOUR, now - MINUTE]]).peak, 2)
 })
 
 test('an agent that is still working counts too', () => {
@@ -107,6 +130,14 @@ test('an agent that is still working counts too', () => {
   assert.deepEqual(report([last, history(now, prompts)], [{ host: 'laptop', why: 'off', last }], now).peaks.slice(-4), [0, 1, 0, 0])
   makeHistory(folder('working'), { prompts: [{ thread: 'a', at: Date.now() - HOUR }], turns: [['a', Date.now() - HOUR, null], ['b', Date.now() - 2000, null], ['crashed', Date.now() - 2 * DAY, null]] })
   assert.deepEqual([count(folder('working')).numbers.peak, count(folder('working')).numbers.working], [2, 2])
+})
+
+test('an agent that is in two histories counts once', () => {
+  const now = at('2026-07-10T12:00Z'), copy = end => history(now, [['a', now - 5 * HOUR]], [['a', now - 4 * HOUR, end], ['b', now - 3 * HOUR, now - 2 * HOUR]])
+  const both = (...ends) => { const r = report(ends.map(copy), [], now); return [r.peak, r.working] }
+  assert.deepEqual(both(null, null), [2, 1])
+  // it ended when one of them says so
+  assert.deepEqual([both(null, now - 3.5 * HOUR), both(now - 3.5 * HOUR, null)], [[1, 0], [1, 0]])
 })
 
 test('working is unknown while a computer that had agents at work is silent', () => {
@@ -129,29 +160,60 @@ test('bars are days at first and weeks later, without the ones that say little',
   assert.deepEqual(short.bars.map(b => b.shares && b.shares.claude), [.75, null, null, null, null, .75])
   const long = report([history(now, [...many(7, now - 30 * DAY), ...many(8, now - 14 * DAY), ...many(12, now - HOUR)])], [], now)
   assert.deepEqual(long.bars.map(b => b.label), ['Jun 22', 'Jun 29', 'Jul 6'])
+  // after a long break nothing old stands there as if it were new
+  const quiet = weeks => report([history(now, many(8, now - weeks * 7 * DAY))], [], now)
+  assert.deepEqual([quiet(11).bars.map(b => b.label), quiet(12).bars], [['Apr 20'], []])
+  const squares = weeks => draw(quiet(weeks), `${weeks} weeks`).rects.filter(r => card.HEAT.includes(r.fill)).length
+  assert.deepEqual([squares(17), squares(18)], [1, 0])
 })
 
-test('another computer is counted too, and its last numbers stay when it is off', () => {
-  const home = folder('desktop'), laptop = folder('ssh/me@laptop'), now = Date.now()
+test('whatever is in a damaged file, the card goes on', () => {
+  const now = Date.now(), own = history(now, [1, 2, 3].map(i => ['a', now - 2 * DAY - i * MINUTE]), [['a', now - HOUR, now - MINUTE]])
+  const file = { at: now - DAY, prompts: [['b', now - 2 * DAY, 'claude', 'Opus 5.5'], ['b', now - 3 * DAY, 'other', null]], turns: [['b', now - 2 * DAY, now - DAY], ['b', now - 2 * DAY, null]] }
+  const junk = [null, true, -1, 0, .5, 1e16, now + DAY, '', 'x', [], [[]], [null], {}, { 0: 'b', 1: now - 2 * DAY, 2: 'claude' }, { length: 1 }, { toString: 1 }]
+  const places = value => [[], ...(value && typeof value === 'object' ? Object.keys(value).flatMap(key => places(value[key]).map(rest => [key, ...rest])) : [])]
+  const put = (value, [key, ...rest], junk) => key === undefined ? junk : Object.assign(Array.isArray(value) ? [...value] : { ...value }, { [key]: put(value[key], rest, junk) })
+  for (const place of places(file)) for (const value of junk) {
+    let last = null
+    try { last = parse(JSON.stringify(put(file, place, value))) } catch {}
+    const r = report(last ? [own, last] : [own], [{ host: 'laptop', why: 'off', last }], now), where = `${place.join('.')}: ${JSON.stringify(value)}`
+    assert.ok(r.prompts >= 3 && r.prompts <= 5 && r.peak >= 1 && r.peak <= 2, where)
+    draw(r, where)
+  }
+  assert.deepEqual(parse(JSON.stringify({ at: now, prompts: [], turns: [['a', now - HOUR, now - DAY], ['b', now - DAY, now - HOUR]] })).turns, [['b', now - DAY, now - HOUR]])
+})
+
+for (const host of ['me@laptop', 'this-computer']) test(`another computer is counted too, and its last numbers stay when it is off: ${host}`, () => {
+  const home = folder(`desktop of ${host}`), laptop = folder(`ssh/${host}`), now = Date.now()
   makeHistory(home, { prompts: [{ thread: 'a', at: now - HOUR }] })
   makeHistory(laptop, { prompts: [{ thread: 'b', at: now - HOUR }, { thread: 'b', at: now - MINUTE }] })
-  const first = count(home, 'me@laptop')
+  const first = count(home, host)
   assert.deepEqual([first.numbers.prompts, first.numbers.missing], [3, []])
   rmSync(laptop, { recursive: true })
-  const { numbers } = count(home, 'me@laptop')
-  assert.equal(numbers.prompts, 3)
-  assert.deepEqual([numbers.missing[0].host, numbers.missing[0].why], ['me@laptop', 'ssh: connect to host me@laptop: No route to host'])
+  const { numbers } = count(home, host)
+  assert.deepEqual([numbers.prompts, numbers.missing.length], [3, 1])
+  assert.deepEqual([numbers.missing[0].host, numbers.missing[0].why], [host, `ssh: connect to host ${host}: No route to host`])
   assert.ok(numbers.missing[0].since)
   // T3 Code was installed again: the old prompts stay
-  folder('ssh/me@laptop')
-  assert.equal(count(home, 'me@laptop').numbers.prompts, 3)
+  folder(`ssh/${host}`)
+  assert.equal(count(home, host).numbers.prompts, 3)
   // a damaged file spoils nothing but its own computer
-  rmSync(`${root}/ssh/me@laptop`, { recursive: true })
-  for (const damaged of ['{}', 'null', '[1]', '{"prompts":[],"turns":[]}', '{"at":"2026-07-10T12:00:00Z","prompts":[null]}', '{"at":"2026-07-']) {
-    writeFileSync(`${home}/.cache/punchcard/me@laptop.json`, damaged)
-    const { numbers } = count(home, 'me@laptop')
+  rmSync(laptop, { recursive: true })
+  for (const damaged of ['', '{}', 'null', '{"prompts":[],"turns":[]}', `{"at":${now},"prompts":[["b",10000000000000000,"claude"]]}`, `{"at":${now},"prom`]) {
+    writeFileSync(`${home}/.cache/punchcard/ssh-${encodeURIComponent(host)}.json`, damaged)
+    const { numbers } = count(home, host)
     assert.deepEqual([numbers.prompts, numbers.missing[0].since], [1, null], damaged)
   }
+})
+
+test('whatever another computer answers, the card goes on', () => {
+  const home = folder('listener'), now = Date.now(), host = folder('ssh/talker')
+  makeHistory(home, { prompts: [{ thread: 'a', at: now - HOUR }] })
+  const ask = answer => { writeFileSync(`${host}/answer`, answer); const { prompts, missing } = count(home, 'talker').numbers; return [prompts, missing[0]?.why] }
+  for (const answer of ['', 'Welcome!', '[]', '{"at":1}']) assert.deepEqual(ask(answer), [1, 'unreadable answer'], answer)
+  // its clock is ahead, and its login prints something first
+  const ahead = now + HOUR, prompts = [['b', now - HOUR, 'claude'], ['b', ahead, 'claude']]
+  assert.deepEqual(ask(`Welcome!\n${JSON.stringify({ at: ahead, prompts, turns: [] })}\n`), [2, undefined])
 })
 
 test('another computer is counted from every login shell', t => {
@@ -186,9 +248,6 @@ test('Node.js is found where version managers keep it', t => {
 })
 
 test('the card is drawn inside its sheet, from one prompt to many', () => {
-  const file = readFileSync(`${code}/../ui/card.js`, 'utf8').replace('.pragma library', '')
-  const { draw } = new Function(`${file}; return { draw }`)()
-  const met = (text, size) => ({ width: text.length * size * .56, left: size * .05, ascent: size * .73, descent: /[gjpqy,]/.test(text) ? size * .2 : 0 })
   const now = at('2026-07-10T12:00Z'), home = folder('many')
   makeHistory(home, rich())
   const logo = { x: 0, y: 0, w: 20, h: 10, d: 'M0 0H20V10Z' }, one = report([history(now, [['a', now]])], [], now)
@@ -199,14 +258,7 @@ test('the card is drawn inside its sheet, from one prompt to many', () => {
   }
   for (const [name, numbers] of Object.entries(cards)) for (const tall of [false, true])
     for (const [title, logos] of [['My coding agents', {}], ['Everything my coding agents did', { title: logo, claude: logo }]]) {
-    const { rects, texts, marks, x, y, w, h } = draw({ ...numbers, logos }, title, met, tall), where = `${name}, ${tall ? 'tall' : 'wide'}`
-    const inside = (left, top, right, bottom, what) => assert.ok(left >= x - 1 && top >= y - 1 && right <= x + w + 1 && bottom <= y + h + 1, `${where}: ${what} at ${[left, top, right, bottom]}`)
-    for (const r of rects) inside(r.x, r.y, r.x + r.w, r.y + r.h, 'box')
-    for (const t of texts) { const wide = met(t.s, t.size).width + t.track * t.s.length; inside(t.x - wide * t.anchor, t.y - t.size * .73, t.x - wide * t.anchor + wide, t.y, t.s) }
-    const [updated, head] = texts, width = t => met(t.s, t.size).width + t.track * t.s.length
-    assert.ok(head.s === title && head.x + width(head) < updated.x - width(updated), `${where}: the title runs into the time`)
-    for (const m of marks) inside(m.x, m.y, m.x + m.m.w * m.scale, m.y + m.m.h * m.scale, 'logo')
-    assert.equal(marks.length > 0, Object.keys(logos).length > 0, where)
-    assert.ok(!texts.some(t => /undefined|NaN|null/.test(t.s)), where)
-  }
+      const where = `${name}, ${tall ? 'tall' : 'wide'}`
+      assert.equal(draw(numbers, where, tall, title, logos).marks.length > 0, title !== 'My coding agents', where)
+    }
 })

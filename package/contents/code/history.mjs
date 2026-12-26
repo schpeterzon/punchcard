@@ -1,4 +1,5 @@
 // Runs on each computer and reads T3 Code's history without changing it. Prints
+//   at: the time now
 //   prompts: [thread, time, maker of the model, name of the model]
 //   turns: [thread, start, end], one for each time an agent worked, without an end while it works
 // Never prompts, titles, projects or the name of a model that T3 Code does not list.
@@ -8,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 process.on('uncaughtException', error => { console.error(error.message); process.exit(1) })
 const folder = `${process.env.T3CODE_HOME || process.env.HOME + '/.t3'}/userdata`
-const now = new Date().toISOString(), before = days => new Date(Date.parse(now) - days * 864e5).toISOString()
+const now = Date.now(), before = days => new Date(now - days * 864e5).toISOString()
 const print = answer => console.log(JSON.stringify({ at: now, ...answer }))
 // the id of a thread can hold the name of a task
 const scramble = thread => createHash('sha256').update(thread).digest('base64url').slice(0, 16)
@@ -47,7 +48,7 @@ if (existsSync(`${folder}/statev2.sqlite`)) {
       AND json_extract(m.payload_json, '$.createdBy') = 'user' AND json_extract(m.payload_json, '$.scheduledTaskId') IS NULL
       AND substr(ltrim(json_extract(m.payload_json, '$.text')), 1, 1) IS NOT '/'
       AND (json_extract(m.payload_json, '$.creationSource') IS NOT 'server' OR r.run_id IS NULL)
-      AND NOT (r.run_id IS NULL AND (m.thread_id LIKE 'import:%' OR m.thread_id LIKE 'thread:import:%'))`).all(now)
+      AND NOT (r.run_id IS NULL AND (m.thread_id LIKE 'import:%' OR m.thread_id LIKE 'thread:import:%'))`).all(before(0))
     .map(({ thread, at, driver, run, model }) => {
       const known = listed(model ?? '')
       // without a run, T3 Code only knows the last model of the thread
@@ -60,7 +61,7 @@ if (existsSync(`${folder}/statev2.sqlite`)) {
     JOIN orchestration_v2_projection_threads t ON t.thread_id = u.thread_id
     WHERE t.deleted_at IS NULL AND u.started_at < ?1
       AND (u.completed_at >= ?2 AND u.completed_at < ?1 OR u.completed_at IS NULL AND u.status = 'running' AND u.started_at >= ?3)`)
-    .all(now, before(30), before(1)).map(({ thread, start, end }) => [scramble(thread), Date.parse(start), end && Date.parse(end)])
+    .all(before(0), before(30), before(1)).map(({ thread, start, end }) => [scramble(thread), Date.parse(start), end && Date.parse(end)])
   db.close()
   print({ prompts, turns })
 } else print({ prompts: [], turns: [] })

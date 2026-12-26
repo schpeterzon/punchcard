@@ -214,7 +214,7 @@ for (const host of ['me@laptop', 'this-computer']) test(`another computer is cou
   // a damaged file is as good as none and spoils nothing but its own computer
   rmSync(laptop, { recursive: true })
   const file = `${home}/.cache/punchcard/ssh-${encodeURIComponent(host)}.json`, saved = readFileSync(file, 'utf8')
-  for (const damaged of ['', '{}', '\0'.repeat(200), saved.slice(0, -9), saved.slice(saved.indexOf('\n') + 1), saved.replace(/"at":\d+/, '"at":10000000000000000'), saved.replace(/\d(?=,"claude")/, d => (d + 1) % 10)]) {
+  for (const damaged of ['', '{}', '\0'.repeat(200), saved.slice(0, -9), saved.slice(saved.indexOf('\n') + 1), saved.replace(/"at":\d+/, '"at":10000000000000000'), saved.replace(/\d(?=,"claude")/, d => (Number(d) + 1) % 10)]) {
     assert.notEqual(damaged, saved)
     writeFileSync(file, damaged)
     const { numbers } = count(home, host)

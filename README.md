@@ -97,7 +97,7 @@ node --test                                                         # counting a
 git archive --format=zip --output punchcard.plasmoid HEAD:package   # the file for a release
 ```
 
-Tested with Plasma 6.7.
+Tested with Plasma 6.7 and 6.8.
 
 ## Credits
 

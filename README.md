@@ -28,11 +28,11 @@ On the desktop you get the whole card. Make it taller than it is wide and it tur
 
 **Update:** download the new file and run the command again with `--upgrade` instead of `--install`. Then log out and in, or run `systemctl --user restart plasma-plasmashell`. Your settings stay.
 
-**Remove:** remove the widget from your desktop, then
+**Remove:** first remove every Punchcard from your desktop and taskbar, then
 
 ```sh
 kpackagetool6 --type Plasma/Applet --remove io.github.schpeterzon.punchcard
-rm -r ~/.cache/punchcard
+rm -r "${XDG_CACHE_HOME:-$HOME/.cache}/punchcard"
 ```
 
 ## Settings
@@ -43,15 +43,21 @@ Right-click the widget and choose **Configure Punchcard…** for the title, the 
 
 T3 Code keeps a separate history on every computer. To add them up, write the names of the other computers into **Also count**, with a space between them.
 
-This works for every computer that `ssh NAME` opens from your terminal without a question. It can run Linux or macOS and needs Node.js as well, but not Punchcard. T3 Code doesn't have to be on the computer with the widget.
+It has to be a computer that `ssh NAME` opens from your terminal without a question. It needs Node.js as well, but not Punchcard. Linux is tested. macOS should work too, but nobody has tried it yet. T3 Code doesn't have to be on the computer with the widget.
 
 While a computer is off, its last known prompts stay in the totals and the card says when it last answered.
 
 ## What it reads
 
-Punchcard opens T3 Code's history (`~/.t3/userdata/statev2.sqlite`) without changing it. It takes the times of prompts and agent runs, thread ids and model names. It looks at the first character of a prompt to leave out commands like `/compact`. What you write, your titles and your projects are never copied.
+Punchcard opens T3 Code's history (`~/.t3/userdata/statev2.sqlite`) without changing it. It takes:
 
-Nothing goes to the internet. The only connections are the SSH ones to computers you named yourself. The last answer of each computer is kept in `~/.cache/punchcard`. Delete that folder to start fresh.
+- the time of each prompt and the maker of the model, with the model's name if T3 Code's own list has it
+- when agents started and stopped working in the last 30 days
+- which thread each of these belongs to, as a scrambled code instead of the thread's id
+
+Your prompts, titles and projects are never copied. To leave out commands like `/compact`, the database checks whether a prompt starts with `/`.
+
+Nothing goes to the internet. The only connections are the SSH ones to computers you named yourself. The last answer of each computer is kept in `~/.cache/punchcard`, readable only by you. Delete that folder to start fresh.
 
 T3 Code can change its history file at any time, because it isn't meant for other programs. If an update of T3 Code breaks the card, please [open an issue](https://github.com/schpeterzon/punchcard/issues).
 
@@ -63,8 +69,9 @@ The rules follow T3 Code's own Wrapped card:
 - Two prompts in one thread within two seconds are one that was sent twice.
 - A day starts at 6 AM, so a late night belongs to the evening before.
 - A week with fewer than eight prompts gets no bar. In your first two weeks there is one bar per day instead.
+- A model that isn't in T3 Code's own list has no name on the card, because such a name can be private. Its prompts still count.
 
-"Agents at once" is the highest number in the last 30 days.
+Two things differ, because Punchcard shows how things are now and Wrapped looks back at a whole year. The bars are always the last twelve weeks, where Wrapped changes to months. "Agents at once" is the highest number in the last 30 days.
 
 ## Your own logos
 

@@ -1,12 +1,36 @@
-// Runs on each computer and reads T3 Code's history without changing it.
-// Prints times, thread ids and model names. Never titles, projects or anything you wrote.
+// Runs on each computer and reads T3 Code's history without changing it. Prints
+//   prompts: [thread, time, maker of the model, name of the model]
+//   turns: [thread, start, end], one for each time an agent worked, without an end while it works
+// Never prompts, titles, projects or the name of a model that T3 Code does not list.
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 process.on('uncaughtException', error => { console.error(error.message); process.exit(1) })
 const folder = `${process.env.T3CODE_HOME || process.env.HOME + '/.t3'}/userdata`
 const now = new Date().toISOString(), before = days => new Date(Date.parse(now) - days * 864e5).toISOString()
-const print = answer => console.log(JSON.stringify({ at: now, prompts: [], turns: [], working: 0, names: {}, ...answer }))
+const print = answer => console.log(JSON.stringify({ at: now, ...answer }))
+// the id of a thread can hold the name of a task
+const scramble = thread => createHash('sha256').update(thread).digest('base64url').slice(0, 16)
+
+const MAKER = { claudeAgent: 'claude', codex: 'codex', antigravity: 'gemini', cursor: 'cursor', opencode: 'opencode', kiro: 'kiro', muse: 'muse', pi: 'pi', fx: 'fx' }
+const makerOf = (driver, model) => /claude/i.test(model) ? 'claude' : /gemini/i.test(model) ? 'gemini' : /gpt|codex/i.test(model) ? 'codex'
+  : /grok/i.test(model) ? 'cursor' : /muse/i.test(model) ? 'muse' : MAKER[driver] ?? 'other'
+
+// T3 Code's own list of models. The others get no name, because people share pictures of their desktop
+// and a name can be private. Four tools have no public list, so their models go by the name of the tool.
+const TOOL = { cursor: 'Grok Build', grok: 'Grok Build', kiro: 'Kiro', muse: 'Muse Code' }
+const list = new Map()
+try {
+  const { manifest } = JSON.parse(readFileSync(`${folder}/model-manifest.json`, 'utf8'))
+  for (const { slug, name, aliases = [] } of Object.values(manifest.providers).flatMap(p => p.models)) for (const id of [slug, ...aliases]) list.set(id, { slug, name })
+} catch {}
+const listed = id => {
+  const plain = id.slice(id.lastIndexOf('/') + 1)
+  return list.get(id) ?? list.get(plain) ?? list.get(plain.replace(/-\d{8}$/, '')) ?? list.get(plain.replace(/-(?:minimal|low|medium|high|xhigh|max)$/, ''))
+}
+const short = name => name.replace(/^Claude /, '').replace(/ \((?:Minimal|Low|Medium|High|Max)\)$/, '').replace(/^Gemini Neon$/, 'Gemini 4 Neon')
+  .replace(/^(GPT-[\d.]+)((?:-[A-Z][a-z]+)+)$/, (_, version, rest) => version + rest.replaceAll('-', ' '))
 
 if (existsSync(`${folder}/statev2.sqlite`)) {
   const db = new DatabaseSync(`${folder}/statev2.sqlite`, { readOnly: true })
@@ -14,43 +38,29 @@ if (existsSync(`${folder}/statev2.sqlite`)) {
 
   // what T3 Code Wrapped counts as a prompt: typed by a person, not a command, an answer or a scheduled task
   const prompts = db.prepare(`
-    SELECT m.message_id id, m.thread_id thread, m.created_at at, json_extract(m.payload_json, '$.creationSource') source,
-      substr(ltrim(json_extract(m.payload_json, '$.text')), 1, 1) first, r.run_id run,
-      COALESCE(r.provider, t.default_provider) driver, json_extract(COALESCE(r.payload_json, t.payload_json), '$.modelSelection.model') model
+    SELECT m.thread_id thread, m.created_at at, COALESCE(r.provider, t.default_provider) driver, r.run_id run,
+      json_extract(COALESCE(r.payload_json, t.payload_json), '$.modelSelection.model') model
     FROM orchestration_v2_projection_messages m
     JOIN orchestration_v2_projection_threads t ON t.thread_id = m.thread_id
     LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = m.run_id
-    WHERE m.role = 'user' AND m.created_at < ?
+    WHERE m.role = 'user' AND m.created_at < ? AND m.message_id NOT LIKE 'async-answer:%'
       AND json_extract(m.payload_json, '$.createdBy') = 'user' AND json_extract(m.payload_json, '$.scheduledTaskId') IS NULL
+      AND substr(ltrim(json_extract(m.payload_json, '$.text')), 1, 1) IS NOT '/'
+      AND (json_extract(m.payload_json, '$.creationSource') IS NOT 'server' OR r.run_id IS NULL)
       AND NOT (r.run_id IS NULL AND (m.thread_id LIKE 'import:%' OR m.thread_id LIKE 'thread:import:%'))`).all(now)
-    .filter(m => m.first !== '/' && !m.id.startsWith('async-answer:') && (m.source !== 'server' || m.run === null))
-    .map(m => ({ t: m.thread, at: Date.parse(m.at), d: m.driver, m: m.model ?? '', run: m.run !== null }))
-
-  const turns = db.prepare(`
-    SELECT u.thread_id t, u.started_at a, u.completed_at b FROM orchestration_v2_projection_provider_turns u
-    JOIN orchestration_v2_projection_threads t ON t.thread_id = u.thread_id
-    WHERE t.deleted_at IS NULL AND u.started_at IS NOT NULL AND u.completed_at >= ? AND u.completed_at < ?`)
-    .all(before(30), now).map(u => [u.t, Date.parse(u.a), Date.parse(u.b)])
+    .map(({ thread, at, driver, run, model }) => {
+      const known = listed(model ?? '')
+      // without a run, T3 Code only knows the last model of the thread
+      return [scramble(thread), Date.parse(at), makerOf(driver, known?.slug ?? model ?? ''), run && model ? known ? short(known.name) : TOOL[driver] : undefined]
+    })
 
   // an open turn older than a day is a leftover of a crash
-  const { working } = db.prepare(`
-    SELECT count(*) working FROM orchestration_v2_projection_provider_turns u
+  const turns = db.prepare(`
+    SELECT u.thread_id thread, u.started_at start, u.completed_at end FROM orchestration_v2_projection_provider_turns u
     JOIN orchestration_v2_projection_threads t ON t.thread_id = u.thread_id
-    WHERE t.deleted_at IS NULL AND u.status = 'running' AND u.completed_at IS NULL AND u.started_at >= ?`).get(before(1))
+    WHERE t.deleted_at IS NULL AND u.started_at < ?1
+      AND (u.completed_at >= ?2 AND u.completed_at < ?1 OR u.completed_at IS NULL AND u.status = 'running' AND u.started_at >= ?3)`)
+    .all(now, before(30), before(1)).map(({ thread, start, end }) => [scramble(thread), Date.parse(start), end && Date.parse(end)])
   db.close()
-
-  // T3 Code's own list of models. Without it the card shows their technical names.
-  const list = new Map()
-  try {
-    const { manifest } = JSON.parse(readFileSync(`${folder}/model-manifest.json`, 'utf8'))
-    for (const { slug, name, aliases = [] } of Object.values(manifest.providers).flatMap(p => p.models)) for (const id of [slug, ...aliases]) list.set(id, name)
-  } catch {}
-  const listed = id => {
-    const plain = id.slice(id.lastIndexOf('/') + 1).replace(/\[.*\]$/, '')
-    return list.get(id) ?? list.get(plain) ?? list.get(plain.replace(/-\d{8}$/, '')) ?? list.get(plain.replace(/-(?:minimal|low|medium|high|xhigh|max)$/, '')) ?? id
-  }
-  const short = name => name.replace(/^Claude /, '').replace(/ \((?:Minimal|Low|Medium|High|Max)\)$/, '').replace(/^Gemini Neon$/, 'Gemini 4 Neon')
-    .replace(/^(GPT-[\d.]+)((?:-[A-Z][a-z]+)+)$/, (_, version, rest) => version + rest.replaceAll('-', ' '))
-
-  print({ prompts, turns, working, names: Object.fromEntries([...new Set(prompts.map(p => p.m))].map(id => [id, short(listed(id))])) })
-} else print({})
+  print({ prompts, turns })
+} else print({ prompts: [], turns: [] })

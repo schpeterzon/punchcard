@@ -23,8 +23,8 @@ export function makeHistory(home, { prompts = [], turns = [] }) {
   const add = (table, row) => db.prepare(`INSERT INTO orchestration_v2_projection_${table} VALUES (${row.map(() => '?')})`).run(...row)
   for (const thread of new Set([...prompts.map(p => p.thread), ...turns.map(t => t[0])]))
     add('threads', [thread, 'codex', JSON.stringify({ title: 'PRIVATE title', modelSelection: { model: 'gpt-6.3-astra' } }), null])
-  prompts.forEach(({ thread, at, model = 'claude-opus-5-5', id = `message-${thread}-${at}`, run = `run ${id}`, role = 'user', ...payload }) => {
-    if (run) add('runs', [run, MODELS[model]?.[0] ?? 'claudeAgent', JSON.stringify({ modelSelection: { model } })])
+  prompts.forEach(({ thread, at, model = 'claude-opus-5-5', provider = MODELS[model]?.[0], id = `message-${thread}-${at}`, run = `run ${id}`, role = 'user', ...payload }) => {
+    if (run) add('runs', [run, provider, JSON.stringify({ modelSelection: { model } })])
     add('messages', [id, thread, run, role, iso(at), JSON.stringify({ createdBy: 'user', creationSource: 'web', text: 'PRIVATE text', ...payload })])
   })
   for (const [thread, start, end] of turns) add('provider_turns', [thread, iso(start), iso(end), end === null ? 'running' : 'completed'])

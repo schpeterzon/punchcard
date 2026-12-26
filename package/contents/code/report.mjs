@@ -1,8 +1,5 @@
 // Turns the histories of all computers into the numbers on the card, counted the way T3 Code Wrapped does.
 const DAY = 864e5, zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-const DRIVER = { claudeAgent: 'claude', codex: 'codex', antigravity: 'gemini', cursor: 'cursor', opencode: 'opencode', kiro: 'kiro', muse: 'muse', pi: 'pi', fx: 'fx' }
-const familyOf = (driver, model) => /claude/i.test(model) ? 'claude' : /gemini/i.test(model) ? 'gemini' : /gpt|codex/i.test(model) ? 'codex'
-  : /grok/i.test(model) ? 'cursor' : /muse/i.test(model) ? 'muse' : DRIVER[driver] ?? 'other'
 
 const dayNumber = day => Date.parse(day) / DAY
 const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10)
@@ -28,26 +25,29 @@ function count(list, key) {
   return [...times].sort((a, b) => b[1] - a[1])
 }
 
-// histories: at least one with a prompt. missing: computers that did not answer this time.
-export function report(histories, missing) {
-  const now = Math.max(...histories.map(h => Date.parse(h.at))), today = local(now).day
-  const names = Object.assign({}, ...histories.map(h => h.names))
+// agents that were working when the history was read
+const open = history => history.turns.filter(([, , end]) => end === null).length
+
+// histories: as history.mjs prints them, at least one with a prompt.
+// missing: { host, why, last } for each computer that did not answer now, with its last history or null.
+export function report(histories, missing, now) {
+  const today = local(now).day
 
   // a thread that moved to another computer is in both histories
   const seen = new Set(), sent = [], steps = []
-  for (const { prompts, turns } of histories) {
+  for (const { at, prompts, turns } of histories) {
     const own = new Set(), isNew = key => { own.add(key); return !seen.has(key) }
-    for (const p of prompts) if (isNew(`p ${p.t} ${p.at}`)) sent.push(p)
-    for (const [t, start, end] of turns) if (isNew(`t ${t} ${start} ${end}`)) steps.push([start, 1], [end, -1])
+    for (const [thread, time, family, model] of prompts) if (isNew(`p ${thread} ${time}`)) sent.push({ thread, at: time, family, model })
+    for (const [thread, start, end] of turns) if (isNew(`t ${thread} ${start}`)) steps.push([start, 1], [end ?? Date.parse(at), -1])
     for (const key of own) seen.add(key)
   }
 
   // two prompts within 2 seconds are one that was sent twice
   const last = new Map(), prompts = []
   for (const p of sent.sort((a, b) => a.at - b.at)) {
-    const gap = p.at - (last.get(p.t) ?? 0)
-    last.set(p.t, p.at)
-    if (gap >= 2000) prompts.push({ ...p, ...local(p.at), family: familyOf(p.d, p.m), model: p.run && p.m ? names[p.m] ?? p.m : undefined })
+    const gap = p.at - (last.get(p.thread) ?? 0)
+    last.set(p.thread, p.at)
+    if (gap >= 2000) prompts.push({ ...p, ...local(p.at) })
   }
   const named = prompts.filter(p => p.model), recent = prompts.filter(p => p.at >= now - 7 * DAY)
   const model = name => name ? { name, family: named.find(p => p.model === name).family } : null
@@ -72,21 +72,20 @@ export function report(histories, missing) {
     running += step
     most[day] = Math.max(most[day] ?? 0, was, running)
   }
-  // unknown when a computer that is silent now had agents at work, or never answered
-  const working = missing.every(m => m.working === 0) ? histories.reduce((n, h) => n + h.working, 0) : null
   const peaks = Array.from({ length: 30 }, (_, i) => most[addDays(today, i - 29)] ?? 0)
-  peaks[29] = Math.max(peaks[29], working)
+  // unknown when a computer that is silent now had agents at work, or never answered
+  const working = missing.every(m => m.last && !open(m.last)) ? histories.reduce((n, h) => n + open(h), 0) : null
 
   const hours = Array(24).fill(0)
   for (const p of prompts) hours[p.hour]++
   const perDay = new Map(count(prompts, p => p.day)), on = day => perDay.get(day) ?? 0
 
   return {
-    updated: stamp(now), missing: missing.map(m => ({ host: m.host, since: m.at ? stamp(m.at) : null, why: m.why })),
+    updated: stamp(now), missing: missing.map(({ host, why, last }) => ({ host, why, since: last ? stamp(last.at) : null })),
     main: main ? { ...model(main[0]), days: main[1] } : null, week: model(count(recent.filter(p => p.model), p => p.model)[0]?.[0]),
     bars: bars.slice(-12), peaks, peak: Math.max(...peaks), hours, busiest: hours.indexOf(Math.max(...hours)),
     prompts: prompts.length, thisWeek: recent.length, today: on(today), working,
     fortnight: Array.from({ length: 14 }, (_, i) => on(addDays(today, i - 13))),
-    longest: count(prompts, p => p.t)[0][1], days: [...perDay].map(([day, n]) => [dayNumber(day), n]).sort((a, b) => a[0] - b[0]),
+    longest: count(prompts, p => p.thread)[0][1], days: [...perDay].map(([day, n]) => [dayNumber(day), n]).sort((a, b) => a[0] - b[0]),
   }
 }

@@ -36,7 +36,7 @@ function draw(r, title, met, tall, light) {
   // main model and the shares per week or day
   const C = tall ? { x: pad, y: pad + head, w: W - pad * 2, h: 600 } : { x: pad, y: pad + head, w: 790, h: H - pad * 2 - head }
   tile(C, '#191D29')
-  const w = C.w - l * 2, E = r.main?.name ?? 'None yet', fam = r.main?.family ?? 'other', M0 = r.logos[fam], k = fit(E, tall ? 150 : 148, 700, -.05, w), off = z => M0 ? z * .92 : 0
+  const w = C.w - l * 2, E = r.main?.name ?? 'Unlisted', fam = r.main?.family ?? 'other', M0 = r.logos[fam], k = fit(E, tall ? 150 : 148, 700, -.05, w), off = z => M0 ? z * .92 : 0
   const j = Math.min(k, Math.floor(k * w / (wid(E, k, 700, -.05) + off(k)))), M = met(E, j, 700), N = C.y + l + 60 + M.ascent, P = Math.max(M.descent, j * .13)
   label(C.x + l, C.y + l + 24, 'My main model', 30, 600, see('#F4EFE6', .72), w)
   if (M0) logo(M0, C.x + l, N - j * .745, j * .76, COLOR[fam])

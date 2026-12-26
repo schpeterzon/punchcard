@@ -1,0 +1,16 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [{ "Name": "schpeterzon" }],
+    "BugReportUrl": "https://github.com/schpeterzon/punchcard/issues",
+    "Category": "System Information",
+    "Description": "Your T3 Code activity on the desktop and in the taskbar. Unofficial, not made by T3 Tools.",
+    "Icon": "office-chart-bar",
+    "Id": "io.github.schpeterzon.punchcard",
+    "License": "MIT",
+    "Name": "Punchcard",
+    "Version": "1.0",
+    "Website": "https://github.com/schpeterzon/punchcard"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

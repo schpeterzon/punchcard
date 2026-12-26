@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="title" type="String"><label>Title of the card</label><default>My coding agents</default></entry>
+    <entry name="small" type="Bool"><label>Taskbar: numbers without words</label><default>false</default></entry>
+    <entry name="minutes" type="Int"><label>Minutes between two counts</label><default>5</default></entry>
+    <entry name="machines" type="String"><label>Other computers whose T3 Code history is counted too, separated by spaces</label><default></default></entry>
+  </group>
+</kcfg>

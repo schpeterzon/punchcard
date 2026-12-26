@@ -35,6 +35,8 @@ kpackagetool6 --type Plasma/Applet --remove io.github.schpeterzon.punchcard
 rm -r ~/.cache/punchcard
 ```
 
+If you have set `XDG_CACHE_HOME`, the `punchcard` folder is in there instead.
+
 ## Settings
 
 Right-click the widget and choose **Configure Punchcard…** for the title, the number of minutes between two counts and a narrower taskbar version without words. **Count again now** is in the same menu.
@@ -53,7 +55,7 @@ Punchcard opens T3 Code's history (`~/.t3/userdata/statev2.sqlite`) without chan
 
 - the time of each prompt and the maker of the model, with the model's name if T3 Code's own list has it
 - when agents started and stopped working in the last 30 days
-- which thread each of these belongs to, as a scrambled code instead of the thread's id
+- a scrambled code for each thread and each run of an agent, so that nothing counts twice
 
 Your prompts, titles and projects are never copied. To leave out commands like `/compact`, the database checks whether a prompt starts with `/`.
 
@@ -68,7 +70,7 @@ The rules follow T3 Code's own Wrapped card:
 - A prompt is something you typed. Commands and scheduled tasks don't count, and neither do prompts written by agents.
 - Two prompts in one thread within two seconds are one that was sent twice.
 - A day starts at 6 AM, so a late night belongs to the evening before.
-- A week with fewer than eight prompts gets no bar. In your first two weeks there is one bar per day instead.
+- A week with fewer than eight prompts gets no bar. In your first two weeks there is one bar per day instead, and a day needs three prompts.
 - Your main model is the one you used most on the most days.
 - A model that isn't in T3 Code's own list has no name on the card, because such a name can be private. Its prompts still count. Grok Build, Kiro and Muse Code have no public list, so their models go by the name of the tool.
 
@@ -76,7 +78,7 @@ Three things differ, because Punchcard shows how things are now and Wrapped look
 
 - The bars are the last twelve weeks, where Wrapped changes to months after a while.
 - "Agents at once" is the highest number in the last 30 days, and "this week" means the last seven days.
-- Punchcard shows what it has from your first prompt on. Wrapped waits for 20 prompts, for five days and two models before it names a main model, and for three full bars before it draws any.
+- Punchcard shows what it has from your first prompt on. Wrapped waits for 20 prompts, for five days and two models before it names a main model, and for three bars before it draws any (two once they are months).
 
 ## Your own logos
 

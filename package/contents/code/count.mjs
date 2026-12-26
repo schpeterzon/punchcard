@@ -1,6 +1,7 @@
 // count.mjs [OTHER COMPUTER...] : prints the card's numbers as JSON.
 // A computer that does not answer keeps its last known history, so the totals never drop.
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { parse, report } from './report.mjs'
 
@@ -27,17 +28,26 @@ const read = host => new Promise((done, fail) => {
   child.stdin.end(script('history.mjs'))
 })
 
+// a saved history stands below its checksum, so a damaged file is as good as none
+const checksum = text => createHash('sha256').update(text).digest('hex')
+const load = file => {
+  const [sum, text] = readFileSync(file, 'utf8').split('\n')
+  if (sum !== checksum(text)) throw Error('damaged')
+  return parse(text)
+}
+
 const answers = await Promise.all(['', ...new Set(process.argv.slice(2))].map(async host => {
   const file = `${cache}/${host ? `ssh-${encodeURIComponent(host)}` : 'this-computer'}.json`
   let last = null, answer = null, why
-  try { last = parse(readFileSync(file, 'utf8')) } catch {}
+  try { last = load(file) } catch {}
   try { answer = await read(host) } catch (error) { why = error.message }
   // an empty history never replaces one with prompts
   if (!answer || !answer.prompts.length && last?.prompts.length)
     return { history: last, missing: { host: host || 'this computer', last, why: why ?? 'its T3 Code history is gone' } }
   try {
+    const text = JSON.stringify(answer)
     mkdirSync(cache, { recursive: true, mode: 0o700 })
-    writeFileSync(`${file}.${process.pid}`, JSON.stringify(answer), { mode: 0o600 })
+    writeFileSync(`${file}.${process.pid}`, `${checksum(text)}\n${text}`, { mode: 0o600 })
     renameSync(`${file}.${process.pid}`, file)
   } catch {}
   return { history: answer }

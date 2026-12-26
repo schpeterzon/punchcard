@@ -44,25 +44,25 @@ export function parse(text) {
 export function report(histories, missing, now) {
   const today = local(now).day
 
-  // a thread that moved to another computer is in both histories
+  // up to when a history tells what happened: this very moment, or the last answer of a computer that is silent
+  const silent = new Set(missing.map(m => m.last)), until = history => silent.has(history) ? history.at : now + 1
+
+  // when T3 Code's folder was copied to another computer, a thread is in both histories
   const sent = new Map(), turns = new Map()
   for (const history of histories) {
     for (const [thread, at, family, model] of history.prompts)
       if (!sent.get(`${thread} ${at}`)?.model) sent.set(`${thread} ${at}`, { thread, at, family, model })
-    const own = new Map()
-    for (const [thread, start, end] of history.turns) {
-      // on one computer, two turns can start at the same moment
-      const same = `${thread} ${start}`, nth = own.get(same) ?? 0, key = `${same} ${nth}`, known = turns.get(key)
-      own.set(same, nth + 1)
+    for (const [run, start, end] of history.turns) {
+      const known = turns.get(run)
       // the computer that saw it end knows more, otherwise the one that was read last
-      if (!known || known.end === null && (end !== null || history.at > known.history.at)) turns.set(key, { start, end, history })
+      if (!known || known.end === null && (end !== null || until(history) > until(known.history))) turns.set(run, { start, end, history })
     }
   }
 
   // two prompts within 2 seconds are one that was sent twice
   const last = new Map(), prompts = []
   for (const p of [...sent.values()].sort((a, b) => a.at - b.at)) {
-    const gap = p.at - (last.get(p.thread) ?? 0)
+    const gap = p.at - (last.get(p.thread) ?? -Infinity)
     last.set(p.thread, p.at)
     if (gap >= 2000) prompts.push({ ...p, ...local(p.at) })
   }
@@ -80,7 +80,7 @@ export function report(histories, missing, now) {
   while (bars.length && !bars.at(-1).shares) bars.pop()
 
   // most agents at the same moment, for each of the last 30 days
-  const steps = [...turns.values()].flatMap(({ start, end, history }) => [[start, 1], [end ?? history.at, -1]])
+  const steps = [...turns.values()].flatMap(({ start, end, history }) => [[start, 1], [end ?? until(history), -1]])
   const most = new Map(), first = addDays(today, -29), note = day => most.set(day, Math.max(most.get(day) ?? 0, running))
   let running = 0, reached = first
   for (const [at, step] of steps.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
@@ -92,7 +92,7 @@ export function report(histories, missing, now) {
   }
   const peaks = Array.from({ length: 30 }, (_, i) => most.get(addDays(first, i)) ?? 0)
   // agents at work now. Unknown when a computer that is silent had some, or never answered.
-  const open = [...turns.values()].filter(t => t.end === null), silent = new Set(missing.map(m => m.last))
+  const open = [...turns.values()].filter(t => t.end === null)
   const working = silent.has(null) || open.some(t => silent.has(t.history)) ? null : open.length
 
   const hours = Array(24).fill(0)

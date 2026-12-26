@@ -18,7 +18,7 @@ export function makeHistory(home, { prompts = [], turns = [] }) {
     CREATE TABLE orchestration_v2_projection_threads (thread_id, default_provider, payload_json, deleted_at);
     CREATE TABLE orchestration_v2_projection_runs (run_id, provider, payload_json);
     CREATE TABLE orchestration_v2_projection_messages (message_id, thread_id, run_id, role, created_at, payload_json);
-    CREATE TABLE orchestration_v2_projection_provider_turns (thread_id, started_at, completed_at, status);
+    CREATE TABLE orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, started_at, completed_at, status);
     BEGIN`)
   const add = (table, row) => db.prepare(`INSERT INTO orchestration_v2_projection_${table} VALUES (${row.map(() => '?')})`).run(...row)
   for (const thread of new Set([...prompts.map(p => p.thread), ...turns.map(t => t[0])]))
@@ -27,7 +27,7 @@ export function makeHistory(home, { prompts = [], turns = [] }) {
     if (run) add('runs', [run, provider, JSON.stringify({ modelSelection: { model } })])
     add('messages', [id, thread, run, role, iso(at), JSON.stringify({ createdBy: 'user', creationSource: 'web', text: 'PRIVATE text', ...payload })])
   })
-  for (const [thread, start, end] of turns) add('provider_turns', [thread, iso(start), iso(end), end === null ? 'running' : 'completed'])
+  turns.forEach(([thread, start, end], i) => add('provider_turns', [`turn ${i} of ${thread}`, thread, iso(start), iso(end), end === null ? 'running' : 'completed']))
   db.exec('COMMIT')
   db.close()
   writeFileSync(`${folder}/model-manifest.json`, JSON.stringify({ manifest: { providers: { all: { models: Object.entries(MODELS).map(([slug, [, name]]) => ({ slug, name })) } } } }))

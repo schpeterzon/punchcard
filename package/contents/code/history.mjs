@@ -1,7 +1,7 @@
 // Runs on each computer and reads T3 Code's history without changing it. Prints
 //   at: the time now
 //   prompts: [thread, time, maker of the model, name of the model]
-//   turns: [thread, start, end], one for each time an agent worked, without an end while it works
+//   turns: [run, start, end], one for each time an agent worked, without an end while it works
 // Never prompts, titles, projects or the name of a model that T3 Code does not list.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,8 +11,8 @@ process.on('uncaughtException', error => { console.error(error.message); process
 const folder = `${process.env.T3CODE_HOME || process.env.HOME + '/.t3'}/userdata`
 const now = Date.now(), before = days => new Date(now - days * 864e5).toISOString()
 const print = answer => console.log(JSON.stringify({ at: now, ...answer }))
-// the id of a thread can hold the name of a task
-const scramble = thread => createHash('sha256').update(thread).digest('base64url').slice(0, 16)
+// the ids of threads and runs can hold the name of a task
+const scramble = id => createHash('sha256').update(id).digest('base64url').slice(0, 16)
 
 const MAKER = { claudeAgent: 'claude', codex: 'codex', antigravity: 'gemini', cursor: 'cursor', opencode: 'opencode', kiro: 'kiro', muse: 'muse', pi: 'pi', fx: 'fx' }
 const makerOf = (driver, model) => /claude/i.test(model) ? 'claude' : /gemini/i.test(model) ? 'gemini' : /gpt|codex/i.test(model) ? 'codex'
@@ -57,11 +57,11 @@ if (existsSync(`${folder}/statev2.sqlite`)) {
 
   // an open turn older than a day is a leftover of a crash
   const turns = db.prepare(`
-    SELECT u.thread_id thread, u.started_at start, u.completed_at end FROM orchestration_v2_projection_provider_turns u
+    SELECT u.provider_turn_id run, u.started_at start, u.completed_at end FROM orchestration_v2_projection_provider_turns u
     JOIN orchestration_v2_projection_threads t ON t.thread_id = u.thread_id
     WHERE t.deleted_at IS NULL AND u.started_at < ?1
       AND (u.completed_at >= ?2 AND u.completed_at < ?1 OR u.completed_at IS NULL AND u.status = 'running' AND u.started_at >= ?3)`)
-    .all(before(0), before(30), before(1)).map(({ thread, start, end }) => [scramble(thread), Date.parse(start), end && Date.parse(end)])
+    .all(before(0), before(30), before(1)).map(({ run, start, end }) => [scramble(run), Date.parse(start), end && Date.parse(end)])
   db.close()
   print({ prompts, turns })
 } else print({ prompts: [], turns: [] })

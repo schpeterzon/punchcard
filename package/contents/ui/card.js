@@ -9,8 +9,16 @@ const ORDER = Object.keys(NAME), HEAT = ['#FFC98A', '#FB923C', '#DC4A0B', '#7C24
 const hourName = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 const thousands = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 const words = (n, word, rest = '') => word + (n === 1 ? '' : 's') + rest
-// the size Plasma gives a card that was never opened: 35 x 25 times the size of an icon beside text. That is 560 x 400, or 770 x 550 with a large font
-const neverOpened = (w, h) => w > 0 && w % 35 === 0 && h * 7 === w * 5
+
+// CompactApplet.qml uses 35 by 25 label icons before it has the full card.
+// Kirigami rounds font heights from 16 through 63 to just four icon sizes.
+// A user can also choose these exact dimensions. Plasma stores no distinction.
+const isPlaceholder = (w, h) => {
+  const icon = w / 35
+  if (!Number.isInteger(icon) || icon <= 0 || h !== icon * 25) return false
+  return icon < 16 || icon >= 64 || [16, 22, 32, 48].includes(icon)
+}
+
 // Qt writes see-through colours as #AARRGGBB
 const see = (hex, part) => '#' + Math.round(part * 255).toString(16).padStart(2, '0') + hex.slice(1)
 

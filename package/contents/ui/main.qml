@@ -36,15 +36,6 @@ PlasmoidItem {
     ]
 
     onCommandChanged: count()
-    // Plasma also keeps a size for a card that was never opened. From the next start on it would open with that one, too small and with empty bands.
-    // So it is forgotten here, before Plasma makes the card. A size the user chose stays.
-    Component.onCompleted: {
-        const kept = Plasmoid.configuration
-        if (!Draw.neverOpened(kept.popupWidth, kept.popupHeight))
-            return
-        kept.popupWidth = kept.popupHeight = 0
-        kept.writeConfig()
-    }
 
     function script(name) {
         const path = decodeURIComponent(String(Qt.resolvedUrl(`../code/${name}`)).replace("file://", ""))
@@ -91,6 +82,22 @@ PlasmoidItem {
     fullRepresentation: Item {
         Layout.minimumWidth: 320; Layout.minimumHeight: 180
         Layout.preferredWidth: 960; Layout.preferredHeight: 534
+
+        // Plasma can save a popup's temporary size before the first open.
+        // Only resize our own popup when the card joins it. On the desktop
+        // this window belongs to the whole desktop, and Plasma owns the settings.
+        Window.onWindowChanged: {
+            const popup = Window.window
+            if (!(popup instanceof PlasmaCore.AppletPopup) || popup.appletInterface !== root)
+                return
+            const dx = popup.leftPadding + popup.rightPadding
+            const dy = popup.topPadding + popup.bottomPadding
+            if (Draw.isPlaceholder(popup.width - dx, popup.height - dy)) {
+                popup.width = Math.min(Layout.preferredWidth + dx, popup.maximumWidth)
+                popup.height = Math.min(Layout.preferredHeight + dy, popup.maximumHeight)
+            }
+        }
+
         Card {
             anchors.fill: parent
             numbers: root.numbers

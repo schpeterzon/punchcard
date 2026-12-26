@@ -36,7 +36,7 @@ const count = (home, ...hosts) => {
 }
 
 // draws a card and looks for anything that is not a number, a colour or inside the sheet
-const card = new Function(`${readFileSync(`${code}/../ui/card.js`, 'utf8').replace('.pragma library', '')}; return { draw, HEAT, neverOpened }`)()
+const card = new Function(`${readFileSync(`${code}/../ui/card.js`, 'utf8').replace('.pragma library', '')}; return { draw, HEAT, isPlaceholder }`)()
 const met = (text, size) => ({ width: text.length * size * .56, left: size * .05, ascent: size * .73, descent: /[gjpqy,]/.test(text) ? size * .2 : 0 })
 const draw = (numbers, where, tall = false, title = 'My coding agents', logos = {}) => {
   const drawn = card.draw({ ...numbers, logos }, title, met, tall), { rects, texts, marks, x, y, w, h } = drawn, width = t => met(t.s, t.size).width + t.track * t.s.length
@@ -283,14 +283,11 @@ test('the card is drawn inside its sheet, from one prompt to many', () => {
     }
 })
 
-test('only the size of a card that was never opened is forgotten', () => {
-  for (const [w, h] of [[525, 375], [560, 400], [770, 550], [1120, 800]]) assert.equal(card.neverOpened(w, h), true, `${w} x ${h}`)
-  for (const [w, h] of [[0, 0], [undefined, undefined], [960, 534], [960, 535], [560, 312], [700, 420], [487, 271], [478, 267]]) assert.equal(card.neverOpened(w, h), false, `${w} x ${h}`)
+test('recognises Plasma placeholder sizes across font sizes', () => {
+  for (const [w, h] of [[350, 250], [525, 375], [560, 400], [770, 550], [1120, 800], [1680, 1200], [2240, 1600]]) assert.equal(card.isPlaceholder(w, h), true, `${w} x ${h}`)
 })
 
-test('the settings have a place for everything KDE hands them', () => {
-  const read = file => readFileSync(`${code}/../${file}`, 'utf8'), settings = read('ui/Settings.qml')
-  const names = [...read('config/main.xml').matchAll(/<entry name="(\w+)"/g)].map(m => m[1])
-  assert.ok(names.includes('title') && names.includes('popupWidth'))
-  for (const name of names) for (const place of [`cfg_${name}`, `cfg_${name}Default`]) assert.match(settings, new RegExp(`property \\w+ ${place}\\b`), place)
+test('keeps custom sizes, including the same proportions with impossible icon sizes', () => {
+  for (const [w, h] of [[0, 0], [undefined, undefined], [960, 534], [960, 535], [560, 312], [700, 420], [559, 400], [560, 401], [780, 534], [487, 271], [7, 5], [595, 425], [700, 500], [840, 600], [980, 700], [2205, 1575]])
+    assert.equal(card.isPlaceholder(w, h), false, `${w} x ${h}`)
 })

@@ -9,7 +9,7 @@
     "Id": "io.github.schpeterzon.punchcard",
     "License": "MIT",
     "Name": "Punchcard",
-    "Version": "1.0",
+    "Version": "1.0.1",
     "Website": "https://github.com/schpeterzon/punchcard"
   },
   "X-Plasma-API-Minimum-Version": "6.0"

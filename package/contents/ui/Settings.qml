@@ -9,11 +9,15 @@ KCM.SimpleKCM {
     property alias cfg_small: small.checked
     property alias cfg_minutes: minutes.value
     property alias cfg_machines: machines.text
-    // KDE also passes the default values and complains when they have no place to go
+    // KDE also passes the default values and the size of the open card, and complains when they have no place to go
     property string cfg_titleDefault
     property bool cfg_smallDefault
     property int cfg_minutesDefault
     property string cfg_machinesDefault
+    property int cfg_popupWidth
+    property int cfg_popupHeight
+    property int cfg_popupWidthDefault
+    property int cfg_popupHeightDefault
 
     Kirigami.FormLayout {
         TextField { id: title; Kirigami.FormData.label: "Title:"; Layout.fillWidth: true }

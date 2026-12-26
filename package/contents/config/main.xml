@@ -7,4 +7,9 @@
     <entry name="minutes" type="Int"><label>Minutes between two counts</label><default>5</default></entry>
     <entry name="machines" type="String"><label>Other computers whose T3 Code history is counted too, separated by spaces</label><default></default></entry>
   </group>
+  <!-- without a name: here Plasma itself keeps the size of the open card. main.qml reads it, 0 is none -->
+  <group name="">
+    <entry name="popupWidth" type="Int"><default>0</default></entry>
+    <entry name="popupHeight" type="Int"><default>0</default></entry>
+  </group>
 </kcfg>

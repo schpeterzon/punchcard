@@ -9,6 +9,8 @@ const ORDER = Object.keys(NAME), HEAT = ['#FFC98A', '#FB923C', '#DC4A0B', '#7C24
 const hourName = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 const thousands = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 const words = (n, word, rest = '') => word + (n === 1 ? '' : 's') + rest
+// the size Plasma gives a card that was never opened: 35 x 25 times the size of an icon beside text. That is 560 x 400, or 770 x 550 with a large font
+const neverOpened = (w, h) => w > 0 && w % 35 === 0 && h * 7 === w * 5
 // Qt writes see-through colours as #AARRGGBB
 const see = (hex, part) => '#' + Math.round(part * 255).toString(16).padStart(2, '0') + hex.slice(1)
 

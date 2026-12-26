@@ -36,6 +36,15 @@ PlasmoidItem {
     ]
 
     onCommandChanged: count()
+    // Plasma also keeps a size for a card that was never opened. From the next start on it would open with that one, too small and with empty bands.
+    // So it is forgotten here, before Plasma makes the card. A size the user chose stays.
+    Component.onCompleted: {
+        const kept = Plasmoid.configuration
+        if (!Draw.neverOpened(kept.popupWidth, kept.popupHeight))
+            return
+        kept.popupWidth = kept.popupHeight = 0
+        kept.writeConfig()
+    }
 
     function script(name) {
         const path = decodeURIComponent(String(Qt.resolvedUrl(`../code/${name}`)).replace("file://", ""))
